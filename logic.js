@@ -88,3 +88,33 @@ export function paymentList(items, today){
 
 // Unpaid payments that are overdue or due within 14 days.
 export const paymentBadge = (items, today) => paymentList(items, today).filter(p => !p.paid && p.days != null && p.days < 14).length;
+
+// ---------- vendors ----------
+// vendor = { name, cat, status, contact, quote (만원), includes: [string], memo }
+export const STATUSES = ["검토", "문의", "계약"];
+export const INCLUDE_PRESETS = {
+  "스드메": ["스튜디오 촬영", "원본 전체", "수정본", "앨범", "액자", "촬영 드레스", "본식 드레스", "헬퍼", "촬영 메이크업", "본식 메이크업", "혼주 메이크업"],
+  "본식": ["사진", "영상", "원본 전체", "앨범", "2인 촬영"],
+  "웨딩링": ["각인", "사이즈 수정", "케이스"],
+  "신혼여행": ["항공", "숙소", "픽업", "가이드"],
+};
+export const statusOf = v => STATUSES.includes(v.status) ? v.status : "검토";
+
+// 계약 first, then 문의, then 검토; cheaper quote first (no quote last), then name.
+export function sortVendors(vs){
+  const rank = v => 2 - STATUSES.indexOf(statusOf(v));
+  const q = v => Number(v.quote) > 0 ? Number(v.quote) : Infinity;
+  return [...vs].sort((a, b) => rank(a) - rank(b) || q(a) - q(b) || String(a.name).localeCompare(String(b.name)));
+}
+
+export const filterVendors = (vs, { cat = "전체", status = "전체" } = {}) =>
+  sortVendors(vs.filter(v => (cat === "전체" || catOf(v) === cat) && (status === "전체" || statusOf(v) === status)));
+
+export const vendorCounts = vs => Object.fromEntries(["전체", ...STATUSES].map(s => [s, s === "전체" ? vs.length : vs.filter(v => statusOf(v) === s).length]));
+
+// Rows for a side-by-side comparison: union of includes across vendors, presets first.
+export function compareIncludes(vs, cat){
+  const all = new Set(INCLUDE_PRESETS[cat] || []);
+  vs.forEach(v => (v.includes || []).forEach(x => all.add(x)));
+  return [...all].filter(x => vs.some(v => (v.includes || []).includes(x)));
+}

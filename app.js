@@ -2,16 +2,18 @@ import { firebaseConfig } from "./firebase-config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, doc, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, increment, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { CATS, BUCKETS, startOfDay, dayDiff, catOf, costOf, group, summary, openCountByCat, budgetByCat, ownerKind, applyFilters, ago, budgetTotals, paymentList, paymentBadge } from "./logic.js";
+import { CATS, BUCKETS, startOfDay, dayDiff, catOf, costOf, group, summary, openCountByCat, budgetByCat, ownerKind, applyFilters, ago, budgetTotals, paymentList, paymentBadge,
+  STATUSES, INCLUDE_PRESETS, statusOf, filterVendors, vendorCounts, compareIncludes } from "./logic.js";
 
 const WEDDING = new Date(2027, 9, 17);
-const VIEWS = ["home", "todo", "budget"];
+const VIEWS = ["home", "todo", "budget", "vendors"];
 const $ = id => document.getElementById(id);
 const won = n => (Number(n) || 0).toLocaleString("ko-KR");
 const ms = t => t?.toMillis ? t.toMillis() : typeof t === "number" ? t : 0;
 function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
 let items = [], users = {}, me = null, filter = "전체", editing = null, signedIn = false, pendingScroll = null, store = null;
+let vendors = [], vFilter = { cat: "전체", status: "전체" }, vCompareOn = false, vEditing = null;
 let prefs = { owner: "all", hideDone: false };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem("wedding-prefs") || "{}")); } catch {}
 const savePrefs = () => { try { localStorage.setItem("wedding-prefs", JSON.stringify(prefs)); } catch {} };
@@ -40,6 +42,8 @@ function route(){
   VIEWS.forEach(n => $("view-" + n).hidden = n !== v);
   document.querySelectorAll(".tabbar a").forEach(a => a.hash === "#" + v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   $("addBtn").hidden = !signedIn || v === "budget";
+  $("addBtn").setAttribute("aria-label", v === "vendors" ? "업체 추가" : "할 일 추가");
+  if (v !== "vendors") closeVendor();
   syncAppbar();
   if (pendingScroll && v === "todo") { const t = $("g-" + pendingScroll); pendingScroll = null; if (t) requestAnimationFrame(() => t.scrollIntoView()); }
   else window.scrollTo(0, 0);
@@ -203,6 +207,7 @@ function render(){
     el("span", next.days < 0 ? "late" : next.days < 14 ? "soon" : null, `${won(next.amount)}만원 · ${dueText(next.due, next.days)}`));
 
   if ($("sheet").open && editing) renderHist();
+  renderVendors();
 }
 
 // ---------- snackbar with undo ----------
@@ -227,7 +232,7 @@ function showErr(e){
 }
 
 // ---------- dialogs: close on backdrop tap ----------
-for (const d of [$("sheet"), $("drawer"), $("confirm")]) d.addEventListener("click", e => {
+for (const d of [$("sheet"), $("vsheet"), $("drawer"), $("confirm")]) d.addEventListener("click", e => {
   if (e.target !== d) return; // Enter-key submits fire synthetic clicks at (0,0) on inner buttons
   const r = d.getBoundingClientRect();
   if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
@@ -301,7 +306,7 @@ function renderComments(list){
   }) : [el("li", "none", "아직 댓글이 없어요. 결정한 내용이나 물어볼 걸 남겨두세요.")]));
 }
 $("sheet").addEventListener("close", () => { unsubComments?.(); unsubComments = null; });
-$("addBtn").onclick = () => openSheet(null);
+$("addBtn").onclick = () => view() === "vendors" ? openVendor(null) : openSheet(null);
 $("fCancel").onclick = () => $("sheet").close();
 $("f").onsubmit = e => {
   e.preventDefault();
@@ -322,8 +327,8 @@ $("cf").onsubmit = e => {
 };
 
 // drag the handle down to close
-{
-  const h = $("handle"), sh = $("sheet"); let y0 = null, dy = 0;
+for (const [h, sh] of [[$("handle"), $("sheet")], [$("vhandle"), $("vsheet")]]) {
+  let y0 = null, dy = 0;
   h.onpointerdown = e => { y0 = e.clientY; dy = 0; h.setPointerCapture(e.pointerId); sh.style.transition = "none"; };
   h.onpointermove = e => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); sh.style.transform = `translateY(${dy}px)`; };
   h.onpointerup = h.onpointercancel = () => {
@@ -341,7 +346,7 @@ $("dHide").onchange = () => { prefs.hideDone = $("dHide").checked; savePrefs(); 
 // ---------- delete confirm modal + undo ----------
 $("fDel").onclick = () => {
   const it = items.find(i => i.id === editing); if (!it) return;
-  $("cMsg").textContent = `"${it.title}"`;
+  $("cTitle").textContent = "이 할 일을 삭제할까요?"; $("cMsg").textContent = `"${it.title}"`;
   $("confirm").showModal();
   $("cYes").onclick = () => {
     $("confirm").close(); $("sheet").close();
@@ -350,6 +355,147 @@ $("fDel").onclick = () => {
   };
 };
 $("cNo").onclick = () => $("confirm").close();
+
+// ---------- vendors ----------
+const wide = matchMedia("(min-width: 768px)");
+const telOf = s => { const d = (s || "").replace(/[^\d+]/g, ""); return d.replace(/\D/g, "").length >= 9 ? d : null; };
+const stPill = st => el("span", `st st-${STATUSES.indexOf(st)}`, st);
+
+function vendorRow(v){
+  const li = el("li", vEditing === v.id ? "sel" : null);
+  const btn = el("button", "item"); btn.onclick = () => openVendor(v);
+  if (vEditing === v.id) btn.setAttribute("aria-current", "true");
+  btn.append(el("span", "t", v.name));
+  const m = el("span", "meta"); m.append(stPill(statusOf(v)), el("span", "cat", catOf(v)));
+  if (v.includes?.length) m.append(el("span", null, `포함 ${v.includes.length}`));
+  if (v.contact) m.append(el("span", null, v.contact));
+  btn.append(m); li.append(btn);
+  li.append(el("span", "cost", Number(v.quote) > 0 ? won(v.quote) : "견적 –"));
+  return li;
+}
+
+function renderVendors(){
+  const inCat = vendors.filter(v => vFilter.cat === "전체" || catOf(v) === vFilter.cat);
+  const byCat = Object.fromEntries(CATS.map(c => [c, vendors.filter(v => catOf(v) === c).length]));
+  $("vCats").replaceChildren(...["전체", ...CATS].map(name => {
+    const btn = el("button"); btn.setAttribute("aria-pressed", vFilter.cat === name);
+    const n = name === "전체" ? vendors.length : byCat[name];
+    btn.append(name); if (n) btn.append(el("span", "n", n));
+    btn.onclick = () => { vFilter.cat = name; vCompareOn = false; renderVendors(); };
+    return btn;
+  }));
+  const counts = vendorCounts(inCat);
+  $("vStatus").replaceChildren(...["전체", ...STATUSES].map(s => {
+    const b = el("button", null, `${s} ${counts[s]}`); b.setAttribute("aria-pressed", vFilter.status === s);
+    b.onclick = () => { vFilter.status = s; renderVendors(); };
+    return b;
+  }));
+  const list = filterVendors(vendors, vFilter);
+  const canCompare = vFilter.cat !== "전체" && list.length >= 2;
+  $("vCompareBtn").hidden = !canCompare;
+  $("vCompareBtn").setAttribute("aria-pressed", vCompareOn && canCompare);
+  $("vCompareBtn").textContent = vCompareOn && canCompare ? "목록으로 보기" : "나란히 비교";
+  $("vCompare").hidden = !(vCompareOn && canCompare);
+  $("vList").hidden = vCompareOn && canCompare;
+  if (vCompareOn && canCompare) renderCompare(list);
+  $("vList").replaceChildren(...(list.length ? list.map(vendorRow) : [el("li", "empty",
+    vendors.length ? "조건에 맞는 업체가 없어요" : "상담받은 업체를 + 버튼으로 추가해 두면 견적을 나란히 비교할 수 있어요")]));
+}
+$("vCompareBtn").onclick = () => { vCompareOn = !vCompareOn; renderVendors(); };
+
+function renderCompare(list){
+  const table = el("table", "cmp"), head = el("tr");
+  head.append(el("th", "rh", ""));
+  for (const v of list) { const th = el("th"), b = el("button", "link", v.name); b.onclick = () => openVendor(v); th.append(b); head.append(th); }
+  const thead = el("thead"); thead.append(head);
+  const tbody = el("tbody");
+  const addRow = (label, cell) => { const tr = el("tr"); tr.append(el("th", "rh", label)); for (const v of list) { const td = el("td"); const c = cell(v); typeof c === "string" ? (td.textContent = c) : td.append(c); tr.append(td); } tbody.append(tr); };
+  addRow("상태", v => stPill(statusOf(v)));
+  const quotes = list.map(v => Number(v.quote) || 0).filter(Boolean), low = quotes.length ? Math.min(...quotes) : null;
+  addRow("견적 (만원)", v => { const q = Number(v.quote) || 0; const s = el("span", q && q === low && quotes.length > 1 ? "best" : null, q ? won(q) : "–"); return s; });
+  for (const inc of compareIncludes(list, vFilter.cat)) addRow(inc, v => (v.includes || []).includes(inc) ? el("span", "yes", "포함") : el("span", "no", "–"));
+  addRow("연락처", v => v.contact || "–");
+  addRow("메모", v => v.memo ? (v.memo.length > 60 ? v.memo.slice(0, 60) + "…" : v.memo) : "–");
+  table.append(thead, tbody);
+  $("vCompare").replaceChildren(table);
+}
+
+// editor: same form, mounted in a bottom sheet (phone) or a push drawer (>=768px)
+CATS.forEach(c => $("vCat").append(new Option(c, c)));
+function renderIncludes(checked){
+  const cat = $("vCat").value, all = [...new Set([...(INCLUDE_PRESETS[cat] || []), ...checked])];
+  $("vInc").querySelectorAll("label").forEach(l => l.remove());
+  all.forEach((x, k) => {
+    const l = el("label"), i = document.createElement("input");
+    i.type = "checkbox"; i.value = x; i.checked = checked.includes(x); i.id = `inc-${k}`;
+    l.append(i, el("span", null, x)); $("vInc").append(l);
+  });
+  if (!all.length) $("vInc").append(el("label", "none", "이 분류는 기본 항목이 없어요. 아래에 직접 추가하세요."));
+}
+const readIncludes = () => [...$("vInc").querySelectorAll("input:checked")].map(i => i.value);
+function syncCall(){
+  const tel = telOf($("vContact").value), a = $("vCall");
+  a.hidden = !tel; if (tel) { a.href = `tel:${tel}`; a.textContent = `전화 걸기 ${tel}`; }
+}
+function renderVHist(){
+  const v = vendors.find(x => x.id === vEditing), t = ms(v?.updatedAt);
+  $("vHist").hidden = !v?.updatedBy || !t;
+  if (v?.updatedBy && t) $("vHist").textContent = `마지막 수정: ${nameOf(v.updatedBy)} · ${ago(t)}`;
+}
+function openVendor(v){
+  vEditing = v ? v.id : null;
+  $("vTitle").textContent = v ? "업체 정보" : "새 업체";
+  $("vName").value = v?.name || ""; $("vCat").value = v ? catOf(v) : (vFilter.cat !== "전체" ? vFilter.cat : "스드메");
+  $("vQuote").value = v?.quote || ""; $("vContact").value = v?.contact || ""; $("vMemo").value = v?.memo || ""; $("vIncText").value = "";
+  segment($("vSt"), "vSt", STATUSES.map(s => [s, s]), v ? statusOf(v) : "검토");
+  renderIncludes(v?.includes || []); syncCall(); renderVHist();
+  $("vDel").hidden = !v;
+  if (wide.matches) {
+    $("vpanel").append($("vf")); $("vpanel").hidden = false; document.body.classList.add("pushed");
+    renderVendors(); $("vName").focus();
+  } else {
+    if ($("vsheet").open) $("vsheet").close();
+    $("vsheet").append($("vf")); $("vsheet").showModal();
+  }
+}
+function closeVendor(){
+  if ($("vsheet").open) { $("vsheet").close(); return; } // its close event comes back here
+  const wasOpen = !$("vpanel").hidden;
+  $("vpanel").hidden = true; document.body.classList.remove("pushed");
+  $("vformHome").append($("vf"));
+  if (vEditing !== null || wasOpen) { vEditing = null; renderVendors(); }
+}
+$("vsheet").addEventListener("close", closeVendor);
+$("vpanel").addEventListener("keydown", e => { if (e.key === "Escape") closeVendor(); });
+$("vX").onclick = $("vCancel").onclick = closeVendor;
+$("vCat").onchange = () => renderIncludes(readIncludes());
+$("vContact").oninput = syncCall;
+$("vIncAdd").onclick = () => {
+  const x = $("vIncText").value.trim(); if (!x) return;
+  renderIncludes([...new Set([...readIncludes(), x])]); $("vIncText").value = "";
+};
+$("vIncText").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("vIncAdd").click(); } };
+$("vf").onsubmit = e => {
+  e.preventDefault();
+  const data = { name: $("vName").value.trim(), cat: $("vCat").value, quote: Number($("vQuote").value) || 0,
+    status: $("vSt").querySelector("input:checked")?.value || "검토", contact: $("vContact").value.trim(),
+    includes: readIncludes().slice(0, 30), memo: $("vMemo").value.trim() };
+  if (!data.name) return;
+  const prev = vendors.find(v => v.id === vEditing);
+  closeVendor();
+  write(() => prev ? store.vset(prev.id, data) : store.vadd(data));
+  snack(prev ? "업체 정보를 저장했어요" : "업체를 추가했어요");
+};
+$("vDel").onclick = () => {
+  const v = vendors.find(x => x.id === vEditing); if (!v) return;
+  $("cTitle").textContent = "이 업체를 삭제할까요?"; $("cMsg").textContent = `"${v.name}"`;
+  $("confirm").showModal();
+  $("cYes").onclick = () => {
+    $("confirm").close(); closeVendor();
+    write(() => store.vremove(v.id));
+    snack("업체를 삭제했어요", () => write(() => store.vset(v.id, strip(v))));
+  };
+};
 
 // ---------- auth + data ----------
 function setSignedIn(user){
@@ -376,7 +522,13 @@ if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(
     add: async d => { mem.set(String(Date.now()), stamp(d)); sync(); }, remove: async id => { mem.delete(id); sync(); },
     watchComments: (id, cb) => { watch = () => cb(cm[id] || []); watch(); return () => { watch = null; }; },
     addComment: async (id, text) => { (cm[id] ||= []).push({ by: me, text, at: Date.now() }); const it = mem.get(id); mem.set(id, { ...it, commentCount: (it.commentCount || 0) + 1 }); sync(); watch?.(); } };
-  setSignedIn({ uid: "me", email: "demo@example.com" }); sync();
+  const vm = new Map([
+    ["v1", { name: "A스튜디오 패키지", cat: "스드메", status: "문의", quote: 380, contact: "010-1234-5678 김실장", includes: ["스튜디오 촬영", "원본 전체", "앨범", "촬영 드레스", "본식 드레스", "본식 메이크업"], memo: "헬퍼 추가 20만원, 혼주 메이크업 별도" }],
+    ["v2", { name: "B웨딩 다이렉트", cat: "스드메", status: "검토", quote: 320, includes: ["스튜디오 촬영", "수정본", "촬영 드레스", "본식 드레스"], memo: "원본 추가 33만원" }],
+    ["v3", { name: "C스냅", cat: "본식", status: "계약", quote: 120, contact: "카톡 csnap", includes: ["사진", "원본 전체", "2인 촬영"], updatedBy: "gf", updatedAt: now - 5 * 36e5 }]]);
+  const vsync = () => { vendors = [...vm].map(([id, d]) => ({ id, ...d })); render(); };
+  Object.assign(store, { vset: async (id, d) => { vm.set(id, stamp(d)); vsync(); }, vadd: async d => { vm.set("v" + Date.now(), stamp(d)); vsync(); }, vremove: async id => { vm.delete(id); vsync(); } });
+  setSignedIn({ uid: "me", email: "demo@example.com" }); sync(); vsync();
 } else {
   const app = initializeApp(firebaseConfig), auth = getAuth(app), fs = getFirestore(app);
   const ref = id => doc(fs, "items", id);
@@ -390,12 +542,14 @@ if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(
       await addDoc(collection(fs, "items", id, "comments"), { by: me, text, at: serverTimestamp() });
       await updateDoc(ref(id), { commentCount: increment(1) });
     },
+    vset: (id, d) => setDoc(doc(fs, "vendors", id), stamp(d)), vadd: d => addDoc(collection(fs, "vendors"), stamp(d)),
+    vremove: id => deleteDoc(doc(fs, "vendors", id)),
   };
   $("loginBtn").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => { $("status").textContent = `로그인하지 못했어요 (${e.code}).`; $("status").hidden = false; });
   $("logoutBtn").onclick = () => signOut(auth);
   let unsubs = [];
   onAuthStateChanged(auth, user => {
-    unsubs.forEach(u => u()); unsubs = []; items = []; users = {};
+    unsubs.forEach(u => u()); unsubs = []; items = []; users = {}; vendors = [];
     setSignedIn(user); render();
     if (!user) return;
     // Stores only a display name so the partner sees "지은 완료" instead of an id.
@@ -410,6 +564,10 @@ if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(
     unsubs.push(onSnapshot(collection(fs, "items"), snap => {
       $("status").hidden = true;
       items = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => typeof i.title === "string");
+      render();
+    }, denied));
+    unsubs.push(onSnapshot(collection(fs, "vendors"), snap => {
+      vendors = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(v => typeof v.name === "string");
       render();
     }, denied));
   });

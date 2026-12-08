@@ -69,7 +69,42 @@
     <ul class="list" id="catBudget"></ul>
     <details class="grp" id="paidBox"><summary class="gh">납부 완료 <span class="n" id="paidCount"></span></summary><ul class="list" id="payDone"></ul></details>
   </section>
+
+  <section class="view" id="view-vendors" hidden>
+    <div class="chips" id="vCats" aria-label="업체 분류"></div>
+    <div class="vbar">
+      <div class="stfilter" id="vStatus" role="group" aria-label="상태"></div>
+      <button class="ghost" id="vCompareBtn" aria-pressed="false" hidden>나란히 비교</button>
+    </div>
+    <div class="cmpwrap" id="vCompare" hidden></div>
+    <ul class="list" id="vList"></ul>
+  </section>
 </main>
+
+<aside class="vpanel" id="vpanel" aria-label="업체 상세" hidden></aside>
+
+<div id="vformHome" hidden>
+  <form id="vf">
+    <div class="vhead"><h3 id="vTitle">업체</h3><button type="button" class="icon" id="vX" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <label>업체 이름<input type="text" id="vName" required maxlength="60" placeholder="예: ○○스튜디오"></label>
+    <div class="row2">
+      <label>분류<select id="vCat"></select></label>
+      <label>견적 (만원)<input type="number" id="vQuote" min="0" step="1" inputmode="numeric" placeholder="0"></label>
+    </div>
+    <fieldset class="seg" id="vSt"><legend>상태</legend></fieldset>
+    <label>연락처<input type="text" id="vContact" maxlength="100" placeholder="전화번호, 카톡 ID, 담당자 이름"></label>
+    <a class="call" id="vCall" hidden></a>
+    <fieldset class="seg incl" id="vInc"><legend>포함 항목</legend></fieldset>
+    <div class="addinc"><input type="text" id="vIncText" maxlength="30" placeholder="직접 추가 (예: 야외 촬영)" aria-label="포함 항목 직접 추가"><button type="button" class="ghost" id="vIncAdd">추가</button></div>
+    <label>메모<textarea id="vMemo" rows="3" maxlength="1000" placeholder="상담 내용, 추가금 조건, 계약 조건"></textarea></label>
+    <p class="hist" id="vHist" hidden></p>
+    <div class="actions">
+      <button type="button" class="del" id="vDel" hidden>삭제</button>
+      <button type="button" id="vCancel">닫기</button>
+      <button type="submit" class="primary">저장</button>
+    </div>
+  </form>
+</div>
 
 <button class="fab" id="addBtn" aria-label="할 일 추가" hidden>+</button>
 
@@ -77,7 +112,12 @@
   <a href="#home"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>홈</a>
   <a href="#todo"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>할 일<span class="badge" id="todoBadge" hidden></span></a>
   <a href="#budget"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/></svg>예산<span class="badge" id="budgetBadge" hidden></span></a>
+  <a href="#vendors"><svg viewBox="0 0 24 24"><path d="M4 9h16l-1-4H5zM5 9v11h14V9M9 20v-6h6v6"/></svg>업체</a>
 </nav>
+
+<dialog class="sheet" id="vsheet" aria-labelledby="vTitle">
+  <div class="handle" id="vhandle" aria-hidden="true"><i></i></div>
+</dialog>
 
 <div class="snack" id="snack" hidden><span id="snackMsg"></span><button id="snackUndo">되돌리기</button></div>
 

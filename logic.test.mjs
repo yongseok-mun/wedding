@@ -76,3 +76,19 @@ test("budget totals and payments", () => {
   assert.equal(paymentBadge(items, today), 2);
   assert.deepEqual(budgetTotals([]), { estimate: 0, confirmed: 0, paid: 0, remain: 0 });
 });
+
+import { sortVendors, filterVendors, vendorCounts, compareIncludes, statusOf } from "./logic.js";
+test("vendors", () => {
+  const vs = [
+    { name: "B스튜디오", cat: "스드메", status: "검토", quote: 300, includes: ["앨범", "커스텀"] },
+    { name: "A스튜디오", cat: "스드메", status: "계약", quote: 400, includes: ["앨범", "원본 전체"] },
+    { name: "C", cat: "스드메", status: "문의" },
+    { name: "D", cat: "스드메", status: "문의", quote: 250 },
+    { name: "링", cat: "웨딩링", status: "이상한값" },
+  ];
+  assert.equal(statusOf(vs[4]), "검토");
+  assert.deepEqual(sortVendors(vs).map(v => v.name), ["A스튜디오", "D", "C", "B스튜디오", "링"]);
+  assert.deepEqual(filterVendors(vs, { cat: "스드메", status: "문의" }).map(v => v.name), ["D", "C"]);
+  assert.deepEqual(vendorCounts(vs), { 전체: 5, 검토: 2, 문의: 2, 계약: 1 });
+  assert.deepEqual(compareIncludes(vs.slice(0, 2), "스드메"), ["원본 전체", "앨범", "커스텀"]);
+});
