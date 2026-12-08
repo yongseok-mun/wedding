@@ -1,9 +1,9 @@
-import { firebaseConfig } from "./firebase-config.js";
+import { firebaseConfig } from "./firebase-config.js?v=202612082139";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, doc, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, increment, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { CATS, BUCKETS, startOfDay, dayDiff, catOf, costOf, group, summary, openCountByCat, budgetByCat, ownerKind, applyFilters, ago, budgetTotals, paymentList, paymentBadge,
-  STATUSES, INCLUDE_PRESETS, statusOf, filterVendors, vendorCounts, compareIncludes } from "./logic.js";
+  STATUSES, INCLUDE_PRESETS, statusOf, filterVendors, vendorCounts, compareIncludes } from "./logic.js?v=202612082139";
 
 const WEDDING = new Date(2027, 9, 17);
 const VIEWS = ["home", "todo", "budget", "vendors"];
