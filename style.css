@@ -273,3 +273,17 @@ ul.list input[type=checkbox],.ppl input,.switch input{accent-color:var(--accent)
 .linkcard small{font-size:13px;color:var(--muted)}
 .linkcard svg{width:22px;height:22px;flex:none;fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .linkcard:active{background:var(--accent-soft)}
+
+/* photos on a task */
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px}
+.photos:empty{display:none}
+.photos button{padding:0;border:0;border-radius:10px;overflow:hidden;aspect-ratio:1;background:var(--bg)}
+.photos img{width:100%;height:100%;object-fit:cover;display:block}
+.addphoto{align-self:flex-start;cursor:pointer;color:var(--accent);font-size:14px;font-weight:600;padding:6px 0}
+.addphoto.busy{opacity:.5;pointer-events:none}
+.pview{border:0;padding:12px;border-radius:16px;background:var(--card);color:var(--fg);max-width:min(96vw,900px);max-height:92dvh}
+.pview::backdrop{background:rgba(0,0,0,.8)}
+.pview img{display:block;max-width:100%;max-height:calc(92dvh - 110px);margin:0 auto;border-radius:10px}
+.pview .actions{display:flex;justify-content:space-between;gap:8px;margin-top:8px}
+.pbox{display:flex;flex-direction:column;gap:6px;margin-top:-4px}
+#f .addphoto{flex-direction:row;align-items:center;gap:6px;display:flex}

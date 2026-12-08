@@ -118,3 +118,10 @@ export function compareIncludes(vs, cat){
   vs.forEach(v => (v.includes || []).forEach(x => all.add(x)));
   return [...all].filter(x => vs.some(v => (v.includes || []).includes(x)));
 }
+
+// Photos are shrunk on the phone and stored inside Firestore (no Storage bucket needed).
+export const PHOTO_MAX = 900000; // data-URL chars; Firestore docs cap at 1 MiB
+export function fitSize(w, h, max){
+  const k = Math.min(1, max / Math.max(w, h));
+  return [Math.round(w * k), Math.round(h * k)];
+}

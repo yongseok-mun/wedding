@@ -1,9 +1,9 @@
-import { firebaseConfig } from "./firebase-config.js?v=202612082145";
+import { firebaseConfig } from "./firebase-config.js?v=202612082150";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, doc, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, increment, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { CATS, BUCKETS, startOfDay, dayDiff, catOf, costOf, group, summary, openCountByCat, budgetByCat, ownerKind, applyFilters, ago, budgetTotals, paymentList, paymentBadge,
-  STATUSES, INCLUDE_PRESETS, statusOf, filterVendors, vendorCounts, compareIncludes } from "./logic.js?v=202612082145";
+import { CATS, BUCKETS, startOfDay, dayDiff, catOf, costOf, group, summary, openCountByCat, budgetByCat, ownerKind, applyFilters, ago, budgetTotals, paymentList, paymentBadge, fitSize, PHOTO_MAX,
+  STATUSES, INCLUDE_PRESETS, statusOf, filterVendors, vendorCounts, compareIncludes } from "./logic.js?v=202612082150";
 
 const WEDDING = new Date(2027, 9, 17);
 const VIEWS = ["home", "todo", "budget", "vendors"];
@@ -77,6 +77,7 @@ function row(it, today){
     const cls = it.done ? null : d < 0 ? "late" : d < 7 ? "soon" : null;
     m.append(el("span", cls, it.done ? md : d < 0 ? `${md} · ${-d}일 지남` : d === 0 ? `${md} · 오늘` : `${md} · D-${d}`));
   }
+  if (it.photoCount) m.append(el("span", null, `사진 ${it.photoCount}`));
   if (it.commentCount) m.append(el("span", null, `댓글 ${it.commentCount}`));
   else if (it.memo) m.append(el("span", null, "메모"));
   if (it.done && it.updatedBy && it.updatedBy !== me) m.append(el("span", null, `${nameOf(it.updatedBy)} 완료`));
@@ -233,7 +234,7 @@ function showErr(e){
 }
 
 // ---------- dialogs: close on backdrop tap ----------
-for (const d of [$("sheet"), $("vsheet"), $("drawer"), $("confirm")]) d.addEventListener("click", e => {
+for (const d of [$("sheet"), $("vsheet"), $("drawer"), $("confirm"), $("pview")]) d.addEventListener("click", e => {
   if (e.target !== d) return; // Enter-key submits fire synthetic clicks at (0,0) on inner buttons
   const r = d.getBoundingClientRect();
   if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
@@ -241,7 +242,7 @@ for (const d of [$("sheet"), $("vsheet"), $("drawer"), $("confirm")]) d.addEvent
 
 // ---------- bottom sheet ----------
 CATS.forEach(c => $("fCat").append(new Option(c, c)));
-let unsubComments = null;
+let unsubComments = null, unsubPhotos = null;
 function renderHist(){
   const it = items.find(i => i.id === editing), t = ms(it?.updatedAt);
   $("fHist").hidden = !it?.updatedBy || !t;
@@ -260,6 +261,8 @@ function openSheet(it){
   renderHist();
   $("cmts").hidden = !it; $("cList").replaceChildren(); $("cText").value = "";
   if (it) unsubComments = store.watchComments(it.id, renderComments);
+  $("pBox").hidden = !it; $("pList").replaceChildren(); $("pHint").textContent = "";
+  if (it) unsubPhotos = store.watchPhotos(it.id, renderPhotos);
   $("sheet").showModal();
 }
 // payment lines inside the sheet
@@ -306,7 +309,53 @@ function renderComments(list){
     return li;
   }) : [el("li", "none", "아직 댓글이 없어요. 결정한 내용이나 물어볼 걸 남겨두세요.")]));
 }
-$("sheet").addEventListener("close", () => { unsubComments?.(); unsubComments = null; });
+$("sheet").addEventListener("close", () => { unsubComments?.(); unsubPhotos?.(); unsubComments = unsubPhotos = null; });
+
+// ---------- photos ----------
+let viewing = null;
+function renderPhotos(list){
+  $("pHint").textContent = list.length ? `${list.length}장` : "";
+  $("pList").replaceChildren(...list.map(p => {
+    const b = el("button"); b.type = "button"; b.setAttribute("aria-label", `${nameOf(p.by)}이 올린 사진 보기`);
+    const img = document.createElement("img"); img.src = p.data; img.alt = ""; img.loading = "lazy";
+    b.append(img); b.onclick = () => openPhoto(p); return b;
+  }));
+}
+function openPhoto(p){
+  viewing = p; $("pImg").src = p.data;
+  $("pBy").textContent = `${nameOf(p.by)} · ${ago(ms(p.at)) || "방금"}`;
+  $("pview").showModal();
+}
+$("pClose").onclick = () => $("pview").close();
+$("pDel").onclick = () => {
+  const p = viewing, id = editing; if (!p || !id) return;
+  $("cTitle").textContent = "이 사진을 삭제할까요?"; $("cMsg").textContent = "삭제하면 되돌릴 수 없어요.";
+  $("confirm").showModal();
+  $("cYes").onclick = () => { $("confirm").close(); $("pview").close(); write(() => store.removePhoto(id, p.id)); snack("사진을 삭제했어요"); };
+};
+// Shrinks to ≤1280px JPEG so each photo fits in one Firestore doc.
+async function shrink(file){
+  const bmp = await createImageBitmap(file);
+  for (const [max, q] of [[1280, .8], [1280, .6], [960, .6], [720, .5]]) {
+    const [w, h] = fitSize(bmp.width, bmp.height, max), c = document.createElement("canvas");
+    c.width = w; c.height = h; c.getContext("2d").drawImage(bmp, 0, 0, w, h);
+    const url = c.toDataURL("image/jpeg", q);
+    if (url.length <= PHOTO_MAX) return url;
+  }
+  throw new Error("too big");
+}
+$("pFile").onchange = async e => {
+  const files = [...e.target.files].slice(0, 10), id = editing; e.target.value = "";
+  if (!files.length || !id) return;
+  $("pFile").parentElement.classList.add("busy");
+  let ok = 0;
+  for (const f of files) {
+    try { await store.addPhoto(id, await shrink(f)); ok++; }
+    catch (err) { console.error(err); showErr(); }
+  }
+  $("pFile").parentElement.classList.remove("busy");
+  if (ok) snack(`사진 ${ok}장 올렸어요`);
+};
 $("addBtn").onclick = () => view() === "vendors" ? openVendor(null) : openSheet(null);
 $("fCancel").onclick = () => $("sheet").close();
 $("f").onsubmit = e => {
@@ -535,6 +584,12 @@ if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(
     add: async d => { mem.set(String(Date.now()), stamp(d)); sync(); }, remove: async id => { mem.delete(id); sync(); },
     watchComments: (id, cb) => { watch = () => cb(cm[id] || []); watch(); return () => { watch = null; }; },
     addComment: async (id, text) => { (cm[id] ||= []).push({ by: me, text, at: Date.now() }); const it = mem.get(id); mem.set(id, { ...it, commentCount: (it.commentCount || 0) + 1 }); sync(); watch?.(); } };
+  const ph = {}; let pwatch = null;
+  const bump = (id, n) => { const it = mem.get(id); mem.set(id, { ...it, photoCount: Math.max(0, (it.photoCount || 0) + n) }); sync(); pwatch?.(); };
+  Object.assign(store, {
+    watchPhotos: (id, cb) => { pwatch = () => cb(ph[id] || []); pwatch(); return () => { pwatch = null; }; },
+    addPhoto: async (id, data) => { (ph[id] ||= []).push({ id: "p" + Date.now() + Math.random(), by: me, data, at: Date.now() }); bump(id, 1); },
+    removePhoto: async (id, pid) => { ph[id] = (ph[id] || []).filter(p => p.id !== pid); bump(id, -1); } });
   const vm = new Map([
     ["v1", { name: "A스튜디오 패키지", cat: "스드메", status: "문의", quote: 380, contact: "010-1234-5678 김실장", includes: ["스튜디오 촬영", "원본 전체", "앨범", "촬영 드레스", "본식 드레스", "본식 메이크업"], memo: "헬퍼 추가 20만원, 혼주 메이크업 별도" }],
     ["v2", { name: "B웨딩 다이렉트", cat: "스드메", status: "검토", quote: 320, includes: ["스튜디오 촬영", "수정본", "촬영 드레스", "본식 드레스"], memo: "원본 추가 33만원" }],
@@ -554,6 +609,16 @@ if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(
     addComment: async (id, text) => {
       await addDoc(collection(fs, "items", id, "comments"), { by: me, text, at: serverTimestamp() });
       await updateDoc(ref(id), { commentCount: increment(1) });
+    },
+    watchPhotos: (id, cb) => onSnapshot(query(collection(fs, "items", id, "photos"), orderBy("at")),
+      s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => cb([])),
+    addPhoto: async (id, data) => {
+      await addDoc(collection(fs, "items", id, "photos"), { by: me, data, at: serverTimestamp() });
+      await updateDoc(ref(id), { photoCount: increment(1) });
+    },
+    removePhoto: async (id, pid) => {
+      await deleteDoc(doc(fs, "items", id, "photos", pid));
+      await updateDoc(ref(id), { photoCount: increment(-1) });
     },
     vset: (id, d) => setDoc(doc(fs, "vendors", id), stamp(d)), vadd: d => addDoc(collection(fs, "vendors"), stamp(d)),
     vremove: id => deleteDoc(doc(fs, "vendors", id)),

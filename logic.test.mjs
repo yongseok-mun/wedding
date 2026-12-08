@@ -92,3 +92,10 @@ test("vendors", () => {
   assert.deepEqual(vendorCounts(vs), { 전체: 5, 검토: 2, 문의: 2, 계약: 1 });
   assert.deepEqual(compareIncludes(vs.slice(0, 2), "스드메"), ["원본 전체", "앨범", "커스텀"]);
 });
+
+import { fitSize } from "./logic.js";
+test("photo resize keeps aspect, never upscales", () => {
+  assert.deepEqual(fitSize(4032, 3024, 1280), [1280, 960]);
+  assert.deepEqual(fitSize(3024, 4032, 1280), [960, 1280]);
+  assert.deepEqual(fitSize(800, 600, 1280), [800, 600]);
+});

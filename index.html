@@ -8,7 +8,7 @@
 <title>우리 결혼준비</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💍</text></svg>">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=202612082145">
+<link rel="stylesheet" href="style.css?v=202612082150">
 </head>
 <body>
 <header class="appbar" id="appbar">
@@ -145,6 +145,10 @@
     </fieldset>
     <datalist id="payLabels"><option value="계약금"></option><option value="중도금"></option><option value="잔금"></option></datalist>
     <label>메모<textarea id="fMemo" rows="3" maxlength="1000" placeholder="업체 연락처, 견적 비교 등"></textarea></label>
+    <div class="pbox" id="pBox" hidden>
+      <div class="photos" id="pList"></div>
+      <label class="addphoto"><input type="file" id="pFile" accept="image/*" multiple hidden>📷 사진 추가 <span class="hint" id="pHint"></span></label>
+    </div>
     <p class="hist" id="fHist" hidden></p>
     <div class="actions">
       <button type="button" class="del" id="fDel" hidden>삭제</button>
@@ -157,6 +161,12 @@
     <ul id="cList"></ul>
     <form id="cf"><input type="text" id="cText" maxlength="1000" placeholder="댓글 남기기" aria-label="댓글"><button class="primary" type="submit">등록</button></form>
   </section>
+</dialog>
+
+<dialog class="pview" id="pview" aria-label="사진 보기">
+  <img id="pImg" alt="첨부 사진">
+  <p class="hist" id="pBy"></p>
+  <div class="actions"><button type="button" class="del" id="pDel">삭제</button><button type="button" id="pClose">닫기</button></div>
 </dialog>
 
 <dialog class="drawer" id="drawer" aria-label="메뉴">
@@ -178,6 +188,6 @@
   </div>
 </dialog>
 
-<script type="module" src="app.js?v=202612082145"></script>
+<script type="module" src="app.js?v=202612082150"></script>
 </body>
 </html>
