@@ -11,6 +11,7 @@
 </head>
 <body>
 <header class="appbar" id="appbar">
+  <button class="icon" id="menuBtn" aria-label="메뉴 열기" hidden><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="dot" id="filterDot" hidden></span></button>
   <b>우리 결혼준비</b>
   <span class="ab-dday" id="abDday"></span>
 </header>
@@ -42,7 +43,6 @@
       </div>
       <h2>다가오는 일</h2>
       <ul class="list" id="upcoming"><li class="empty">불러오는 중…</li></ul>
-      <div class="acct"><span id="who"></span><button class="ghost" id="logoutBtn">로그아웃</button></div>
     </div>
   </section>
 
@@ -76,14 +76,31 @@
       <label>분류<select id="fCat"></select></label>
       <label>기한<input type="date" id="fDue"></label>
     </div>
+    <fieldset class="seg" id="fOwner"><legend>담당</legend></fieldset>
     <label>금액 (만원)<input type="number" id="fCost" min="0" step="1" inputmode="numeric" placeholder="0"></label>
     <label>메모<textarea id="fMemo" rows="3" maxlength="1000" placeholder="업체 연락처, 견적 비교 등"></textarea></label>
+    <p class="hist" id="fHist" hidden></p>
     <div class="actions">
       <button type="button" class="del" id="fDel" hidden>삭제</button>
       <button type="button" id="fCancel">닫기</button>
       <button type="submit" class="primary">저장</button>
     </div>
   </form>
+  <section class="cmts" id="cmts" hidden>
+    <h4>댓글</h4>
+    <ul id="cList"></ul>
+    <form id="cf"><input type="text" id="cText" maxlength="1000" placeholder="댓글 남기기" aria-label="댓글"><button class="primary" type="submit">등록</button></form>
+  </section>
+</dialog>
+
+<dialog class="drawer" id="drawer" aria-label="메뉴">
+  <div class="dr-head"><b>메뉴</b><button class="icon" id="drClose" aria-label="메뉴 닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <fieldset class="seg col" id="dOwner"><legend>담당자로 보기</legend></fieldset>
+  <label class="switch"><input type="checkbox" id="dHide"> 완료한 일 숨기기</label>
+  <div class="dr-foot">
+    <span id="who"></span>
+    <button class="ghost" id="logoutBtn">로그아웃</button>
+  </div>
 </dialog>
 
 <dialog class="modal" id="confirm" role="alertdialog" aria-labelledby="cTitle" aria-describedby="cMsg">

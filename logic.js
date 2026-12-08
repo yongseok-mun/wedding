@@ -36,6 +36,29 @@ export function summary(items, today){
 export const openCountByCat = items =>
   Object.fromEntries(CATS.map(c => [c, items.filter(i => !i.done && catOf(i) === c).length]));
 
+// owner: a user's uid, "both", or empty (unassigned). Filter values: all | me | partner | both | none
+export function ownerKind(owner, me){
+  if (!owner) return "none";
+  if (owner === "both") return "both";
+  return owner === me ? "me" : "partner";
+}
+
+export function applyFilters(items, { cat = "전체", owner = "all", hideDone = false } = {}, me){
+  return items.filter(i => (cat === "전체" || catOf(i) === cat)
+    && (owner === "all" || ownerKind(i.owner, me) === owner)
+    && !(hideDone && i.done));
+}
+
+export function ago(ms, now = Date.now()){
+  if (!ms) return "";
+  const m = Math.floor((now - ms) / 6e4);
+  if (m < 1) return "방금";
+  if (m < 60) return `${m}분 전`;
+  if (m < 60 * 24) return `${Math.floor(m / 60)}시간 전`;
+  if (m < 60 * 24 * 30) return `${Math.floor(m / 1440)}일 전`;
+  const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
 export const budgetByCat = items => CATS.map(c => {
   const xs = items.filter(i => catOf(i) === c);
   return { c, total: xs.reduce((s, i) => s + costOf(i), 0), paid: xs.filter(i => i.done).reduce((s, i) => s + costOf(i), 0) };

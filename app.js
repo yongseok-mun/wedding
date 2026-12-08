@@ -1,16 +1,27 @@
 import { firebaseConfig } from "./firebase-config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, doc, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { CATS, BUCKETS, startOfDay, dayDiff, catOf, costOf, group, summary, openCountByCat, budgetByCat } from "./logic.js";
+import { getFirestore, collection, doc, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, increment, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { CATS, BUCKETS, startOfDay, dayDiff, catOf, costOf, group, summary, openCountByCat, budgetByCat, ownerKind, applyFilters, ago } from "./logic.js";
 
 const WEDDING = new Date(2027, 9, 17);
 const VIEWS = ["home", "todo", "budget"];
 const $ = id => document.getElementById(id);
 const won = n => (Number(n) || 0).toLocaleString("ko-KR");
+const ms = t => t?.toMillis ? t.toMillis() : typeof t === "number" ? t : 0;
 function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
-let items = [], filter = "전체", editing = null, signedIn = false, pendingScroll = null, store = null;
+let items = [], users = {}, me = null, filter = "전체", editing = null, signedIn = false, pendingScroll = null, store = null;
+let prefs = { owner: "all", hideDone: false };
+try { Object.assign(prefs, JSON.parse(localStorage.getItem("wedding-prefs") || "{}")); } catch {}
+const savePrefs = () => { try { localStorage.setItem("wedding-prefs", JSON.stringify(prefs)); } catch {} };
+
+// ---------- people ----------
+const partnerId = () => Object.keys(users).find(u => u !== me) || null;
+const nameOf = uid => uid === me ? "나" : (users[uid]?.name || "상대");
+const partnerName = () => partnerId() ? nameOf(partnerId()) : "상대";
+const OWNER_OPTS = () => [["me", "나"], ["partner", partnerName()], ["both", "같이"], ["none", "미정"]];
+const ownerValue = kind => kind === "me" ? me : kind === "partner" ? partnerId() : kind === "both" ? "both" : "";
 
 // ---------- D-day + collapsing app bar ----------
 {
@@ -37,11 +48,16 @@ addEventListener("hashchange", route);
 document.querySelectorAll(".stat").forEach(b => b.onclick = () => {
   const go = b.dataset.go;
   if (go === "budget") { location.hash = "#budget"; return; }
-  filter = "전체"; render(); pendingScroll = go;
+  filter = "전체"; prefs.owner = "all"; prefs.hideDone = false; savePrefs(); render(); pendingScroll = go;
   location.hash === "#todo" ? route() : (location.hash = "#todo");
 });
 
 // ---------- rendering ----------
+function ownerChip(it){
+  const k = ownerKind(it.owner, me);
+  if (k === "none") return null;
+  return el("span", `owner ${k}`, k === "me" ? "나" : k === "both" ? "같이" : nameOf(it.owner));
+}
 function row(it, today){
   const li = el("li", it.done ? "done" : null);
   const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!it.done;
@@ -50,18 +66,31 @@ function row(it, today){
   const btn = el("button", "item"); btn.onclick = () => openSheet(it);
   btn.append(el("span", "t", it.title));
   const m = el("span", "meta"); m.append(el("span", "cat", catOf(it)));
+  const oc = ownerChip(it); if (oc) m.append(oc);
   if (it.due) {
     const d = dayDiff(it.due, today), md = it.due.slice(5).replace("-", "/");
     const cls = it.done ? null : d < 0 ? "late" : d < 7 ? "soon" : null;
     m.append(el("span", cls, it.done ? md : d < 0 ? `${md} · ${-d}일 지남` : d === 0 ? `${md} · 오늘` : `${md} · D-${d}`));
   }
-  if (it.memo) m.append(el("span", null, "메모"));
+  if (it.commentCount) m.append(el("span", null, `댓글 ${it.commentCount}`));
+  else if (it.memo) m.append(el("span", null, "메모"));
+  if (it.done && it.updatedBy && it.updatedBy !== me) m.append(el("span", null, `${nameOf(it.updatedBy)} 완료`));
   btn.append(m);
   li.append(cb, btn);
   if (costOf(it)) li.append(el("span", "cost", won(it.cost)));
   return li;
 }
 const listOf = (rows, emptyText) => { const ul = el("ul", "list"); ul.append(...(rows.length ? rows : [el("li", "empty", emptyText)])); return ul; };
+
+function segment(fs, name, opts, value, onChange){
+  fs.querySelectorAll("label").forEach(l => l.remove());
+  for (const [v, label, disabled] of opts) {
+    const l = el("label"), i = document.createElement("input");
+    i.type = "radio"; i.name = name; i.value = v; i.checked = v === value; i.disabled = !!disabled;
+    if (onChange) i.onchange = () => onChange(v);
+    l.append(i, el("span", null, label)); fs.append(l);
+  }
+}
 
 function render(){
   const today = startOfDay(), s = summary(items, today);
@@ -78,6 +107,13 @@ function render(){
   const b = $("todoBadge"); b.hidden = !s.todoBadge; b.textContent = s.todoBadge;
   b.parentElement.setAttribute("aria-label", s.todoBadge ? `할 일, 급한 일 ${s.todoBadge}개` : "할 일");
 
+  // drawer filters + indicator
+  segment($("dOwner"), "dOwner", [["all", "전체"], ...OWNER_OPTS()], prefs.owner, v => { prefs.owner = v; savePrefs(); render(); });
+  $("dHide").checked = prefs.hideDone;
+  const filtered = prefs.owner !== "all" || prefs.hideDone;
+  $("filterDot").hidden = !filtered;
+  $("menuBtn").setAttribute("aria-label", filtered ? "메뉴 열기, 필터 적용 중" : "메뉴 열기");
+
   // chips with open counts
   const counts = openCountByCat(items);
   $("chips").replaceChildren(...["전체", ...CATS].map(name => {
@@ -89,15 +125,15 @@ function render(){
   }));
 
   // grouped list with sticky headers
-  const shown = filter === "전체" ? items : items.filter(i => catOf(i) === filter);
-  const g = group(shown, today);
+  const g = group(applyFilters(items, { cat: filter, ...prefs }, me), today);
   const blocks = BUCKETS.filter(([k]) => g[k].length).map(([k, label]) => {
     const wrap = el(k === "done" ? "details" : "section", "grp"); wrap.id = "g-" + k;
     const h = el(k === "done" ? "summary" : "h3", `gh ${k}`); h.append(label + " ", el("span", "n", g[k].length));
     wrap.append(h, listOf(g[k].map(i => row(i, today))));
     return wrap;
   });
-  $("groups").replaceChildren(...(blocks.length ? blocks : [listOf([], items.length ? "이 분류에는 할 일이 없어요" : "아직 할 일이 없어요. + 버튼으로 추가하세요")]));
+  const emptyMsg = !items.length ? "아직 할 일이 없어요. + 버튼으로 추가하세요" : filtered ? "조건에 맞는 할 일이 없어요. ☰ 메뉴에서 필터를 바꿔보세요" : "이 분류에는 할 일이 없어요";
+  $("groups").replaceChildren(...(blocks.length ? blocks : [listOf([], emptyMsg)]));
 
   // budget
   const sums = budgetByCat(items), max = Math.max(1, ...sums.map(x => x.total));
@@ -105,6 +141,8 @@ function render(){
     const li = el("li", "brow"), bar = el("div", "bar"), i = el("i"); i.style.width = `${x.total / max * 100}%`; bar.append(i);
     li.append(el("span", null, x.c), el("span", "n", `${won(x.paid)} / ${won(x.total)}`), bar); return li;
   }) : [el("li", "empty", "할 일에 금액을 넣으면 여기 모여요")]));
+
+  if ($("sheet").open && editing) renderHist();
 }
 
 // ---------- snackbar with undo ----------
@@ -128,27 +166,60 @@ function showErr(e){
   $("status").textContent = msg; $("status").hidden = false;
 }
 
+// ---------- dialogs: close on backdrop tap ----------
+for (const d of [$("sheet"), $("drawer"), $("confirm")]) d.addEventListener("click", e => {
+  if (e.target !== d) return; // Enter-key submits fire synthetic clicks at (0,0) on inner buttons
+  const r = d.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
+});
+
 // ---------- bottom sheet ----------
 CATS.forEach(c => $("fCat").append(new Option(c, c)));
+let unsubComments = null;
+function renderHist(){
+  const it = items.find(i => i.id === editing), t = ms(it?.updatedAt);
+  $("fHist").hidden = !it?.updatedBy || !t;
+  if (it?.updatedBy && t) $("fHist").textContent = `마지막 수정: ${nameOf(it.updatedBy)} · ${ago(t)}`;
+}
 function openSheet(it){
   editing = it ? it.id : null;
   $("sheetTitle").textContent = it ? "할 일 수정" : "새 할 일";
   $("fTitle").value = it?.title || ""; $("fCat").value = it ? catOf(it) : (filter !== "전체" ? filter : "기타");
   $("fDue").value = it?.due || ""; $("fCost").value = it?.cost || ""; $("fMemo").value = it?.memo || "";
+  const opts = OWNER_OPTS().map(([v, l]) => [v, v === "partner" && !partnerId() ? "상대 (로그인 전)" : l, v === "partner" && !partnerId()]);
+  segment($("fOwner"), "fOwner", opts, it ? ownerKind(it.owner, me) : "none");
   $("fDel").hidden = !it;
+  renderHist();
+  $("cmts").hidden = !it; $("cList").replaceChildren(); $("cText").value = "";
+  if (it) unsubComments = store.watchComments(it.id, renderComments);
   $("sheet").showModal();
 }
+function renderComments(list){
+  $("cList").replaceChildren(...(list.length ? list.map(c => {
+    const li = el("li", c.by === me ? "mine" : null);
+    li.append(el("span", null, c.text), el("small", null, `${nameOf(c.by)} · ${ago(ms(c.at)) || "방금"}`));
+    return li;
+  }) : [el("li", "none", "아직 댓글이 없어요. 결정한 내용이나 물어볼 걸 남겨두세요.")]));
+}
+$("sheet").addEventListener("close", () => { unsubComments?.(); unsubComments = null; });
 $("addBtn").onclick = () => openSheet(null);
 $("fCancel").onclick = () => $("sheet").close();
-$("sheet").addEventListener("click", e => { if (e.target === $("sheet")) $("sheet").close(); }); // tap on backdrop
 $("f").onsubmit = e => {
   e.preventDefault();
-  const data = { title: $("fTitle").value.trim(), cat: $("fCat").value, due: $("fDue").value, cost: Number($("fCost").value) || 0, memo: $("fMemo").value.trim() };
+  const kind = $("fOwner").querySelector("input:checked")?.value || "none";
+  const data = { title: $("fTitle").value.trim(), cat: $("fCat").value, due: $("fDue").value, cost: Number($("fCost").value) || 0,
+    memo: $("fMemo").value.trim(), owner: ownerValue(kind) || "" };
   if (!data.title) return;
   const prev = items.find(i => i.id === editing);
   $("sheet").close();
-  write(() => prev ? store.set(prev.id, { ...data, done: !!prev.done }) : store.add({ ...data, done: false }));
+  write(() => prev ? store.update(prev.id, data) : store.add({ ...data, done: false }));
   snack(prev ? "저장했어요" : "추가했어요");
+};
+$("cf").onsubmit = e => {
+  e.preventDefault();
+  const text = $("cText").value.trim(); if (!text || !editing) return;
+  $("cText").value = "";
+  write(() => store.addComment(editing, text));
 };
 
 // drag the handle down to close
@@ -162,6 +233,11 @@ $("f").onsubmit = e => {
     sh.style.transform = "";
   };
 }
+
+// ---------- overlay drawer ----------
+$("menuBtn").onclick = () => $("drawer").showModal();
+$("drClose").onclick = () => $("drawer").close();
+$("dHide").onchange = () => { prefs.hideDone = $("dHide").checked; savePrefs(); render(); };
 
 // ---------- delete confirm modal + undo ----------
 $("fDel").onclick = () => {
@@ -178,44 +254,65 @@ $("cNo").onclick = () => $("confirm").close();
 
 // ---------- auth + data ----------
 function setSignedIn(user){
-  signedIn = !!user;
-  $("login").hidden = signedIn; $("homeBody").hidden = !signedIn; $("tabbar").hidden = !signedIn;
+  signedIn = !!user; me = user?.uid || null;
+  $("login").hidden = signedIn; $("homeBody").hidden = !signedIn; $("tabbar").hidden = !signedIn; $("menuBtn").hidden = !signedIn;
   $("who").textContent = user?.email || "";
+  if (!user && $("drawer").open) $("drawer").close();
   route();
 }
 
 // shortcut: ?demo on localhost renders sample rows without Firebase, for layout checks only.
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has("demo")) {
-  const t = startOfDay(), iso = n => new Date(t.getTime() + n * 864e5 + 12 * 36e5).toISOString().slice(0, 10);
-  const mem = new Map([["a", { title: "스드메 업체 상담·계약", cat: "스드메", due: iso(-3), cost: 350 }], ["b", { title: "본식 스냅 계약", cat: "본식", due: iso(2) }],
-    ["c", { title: "웨딩링 매장 투어", cat: "웨딩링", due: iso(20), cost: 400, memo: "x" }], ["d", { title: "신혼여행지 정하기", cat: "신혼여행", due: iso(80) }],
-    ["e", { title: "더세인트웨딩 예약", cat: "예식장", due: iso(-1), done: true }], ["f", { title: "혼수 리스트 작성", cat: "혼수·신혼집" }]]);
+  const t = startOfDay(), iso = n => new Date(t.getTime() + n * 864e5 + 12 * 36e5).toISOString().slice(0, 10), now = Date.now();
+  users = { me: { name: "민용" }, gf: { name: "지은" } };
+  const mem = new Map([["a", { title: "스드메 업체 상담·계약", cat: "스드메", due: iso(-3), cost: 350, owner: "both", commentCount: 2, updatedBy: "gf", updatedAt: now - 2 * 36e5 }],
+    ["b", { title: "본식 스냅 계약", cat: "본식", due: iso(2), owner: "gf" }],
+    ["c", { title: "웨딩링 매장 투어", cat: "웨딩링", due: iso(20), cost: 400, memo: "x", owner: "me" }], ["d", { title: "신혼여행지 정하기", cat: "신혼여행", due: iso(80) }],
+    ["e", { title: "더세인트웨딩 예약", cat: "예식장", due: iso(-1), done: true, updatedBy: "gf", updatedAt: now - 864e5 }], ["f", { title: "혼수 리스트 작성", cat: "혼수·신혼집" }]]);
+  const cm = { a: [{ by: "gf", text: "아이웨딩이랑 다이렉트 견적 둘 다 받아보자", at: now - 3 * 36e5 }, { by: "me", text: "토요일 상담 예약했어", at: now - 2 * 36e5 }] };
+  let watch = null;
+  const stamp = d => ({ ...d, updatedBy: me, updatedAt: Date.now() });
   const sync = () => { items = [...mem].map(([id, d]) => ({ id, ...d })); render(); };
-  store = { update: async (id, d) => { mem.set(id, { ...mem.get(id), ...d }); sync(); }, set: async (id, d) => { mem.set(id, d); sync(); },
-    add: async d => { mem.set(String(Date.now()), d); sync(); }, remove: async id => { mem.delete(id); sync(); } };
-  setSignedIn({ email: "demo@example.com" }); sync();
+  store = { update: async (id, d) => { mem.set(id, stamp({ ...mem.get(id), ...d })); sync(); }, set: async (id, d) => { mem.set(id, stamp(d)); sync(); },
+    add: async d => { mem.set(String(Date.now()), stamp(d)); sync(); }, remove: async id => { mem.delete(id); sync(); },
+    watchComments: (id, cb) => { watch = () => cb(cm[id] || []); watch(); return () => { watch = null; }; },
+    addComment: async (id, text) => { (cm[id] ||= []).push({ by: me, text, at: Date.now() }); const it = mem.get(id); mem.set(id, { ...it, commentCount: (it.commentCount || 0) + 1 }); sync(); watch?.(); } };
+  setSignedIn({ uid: "me", email: "demo@example.com" }); sync();
 } else {
   const app = initializeApp(firebaseConfig), auth = getAuth(app), fs = getFirestore(app);
   const ref = id => doc(fs, "items", id);
+  const stamp = d => ({ ...d, updatedBy: me, updatedAt: serverTimestamp() });
   store = {
-    update: (id, d) => updateDoc(ref(id), d), set: (id, d) => setDoc(ref(id), d),
-    add: d => addDoc(collection(fs, "items"), d), remove: id => deleteDoc(ref(id)),
+    update: (id, d) => updateDoc(ref(id), stamp(d)), set: (id, d) => setDoc(ref(id), stamp(d)),
+    add: d => addDoc(collection(fs, "items"), stamp(d)), remove: id => deleteDoc(ref(id)),
+    watchComments: (id, cb) => onSnapshot(query(collection(fs, "items", id, "comments"), orderBy("at")),
+      s => cb(s.docs.map(d => d.data())), () => cb([])),
+    addComment: async (id, text) => {
+      await addDoc(collection(fs, "items", id, "comments"), { by: me, text, at: serverTimestamp() });
+      await updateDoc(ref(id), { commentCount: increment(1) });
+    },
   };
   $("loginBtn").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => { $("status").textContent = `로그인하지 못했어요 (${e.code}).`; $("status").hidden = false; });
   $("logoutBtn").onclick = () => signOut(auth);
-  let unsub = null;
+  let unsubs = [];
   onAuthStateChanged(auth, user => {
-    unsub?.(); unsub = null; items = []; render();
-    setSignedIn(user);
+    unsubs.forEach(u => u()); unsubs = []; items = []; users = {};
+    setSignedIn(user); render();
     if (!user) return;
-    unsub = onSnapshot(collection(fs, "items"), snap => {
+    // Stores only a display name so the partner sees "지은 완료" instead of an id.
+    setDoc(doc(fs, "users", user.uid), { name: user.displayName || user.email.split("@")[0] }, { merge: true }).catch(() => {});
+    const denied = e => {
+      $("status").textContent = e.code === "permission-denied" ? `${user.email} 계정은 접근 권한이 없어요.` : "목록을 불러오지 못했어요. 새로고침해 주세요.";
+      $("status").hidden = false;
+    };
+    unsubs.push(onSnapshot(collection(fs, "users"), snap => {
+      users = Object.fromEntries(snap.docs.map(d => [d.id, d.data()])); render();
+    }, () => {}));
+    unsubs.push(onSnapshot(collection(fs, "items"), snap => {
       $("status").hidden = true;
       items = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => typeof i.title === "string");
       render();
-    }, e => {
-      $("status").textContent = e.code === "permission-denied" ? `${user.email} 계정은 접근 권한이 없어요.` : "목록을 불러오지 못했어요. 새로고침해 주세요.";
-      $("status").hidden = false;
-    });
+    }, denied));
   });
 }
 render(); route();

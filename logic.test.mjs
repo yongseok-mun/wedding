@@ -1,6 +1,33 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bucket, group, summary, openCountByCat, budgetByCat } from "./logic.js";
+import { bucket, group, summary, openCountByCat, budgetByCat, ownerKind, applyFilters, ago } from "./logic.js";
+
+test("owner kinds and filters", () => {
+  assert.equal(ownerKind("u1", "u1"), "me");
+  assert.equal(ownerKind("u2", "u1"), "partner");
+  assert.equal(ownerKind("both", "u1"), "both");
+  assert.equal(ownerKind(undefined, "u1"), "none");
+  const items = [
+    { title: "a", owner: "u1", cat: "스드메" }, { title: "b", owner: "u2", cat: "스드메", done: true },
+    { title: "c", owner: "both", cat: "웨딩링" }, { title: "d" },
+  ];
+  const t = (f) => applyFilters(items, f, "u1").map(i => i.title).join("");
+  assert.equal(t({}), "abcd");
+  assert.equal(t({ owner: "me" }), "a");
+  assert.equal(t({ owner: "partner" }), "b");
+  assert.equal(t({ owner: "none" }), "d");
+  assert.equal(t({ cat: "스드메", hideDone: true }), "a");
+});
+
+test("ago", () => {
+  const now = new Date(2027, 0, 10, 12).getTime();
+  assert.equal(ago(0, now), "");
+  assert.equal(ago(now - 30e3, now), "방금");
+  assert.equal(ago(now - 5 * 6e4, now), "5분 전");
+  assert.equal(ago(now - 3 * 36e5, now), "3시간 전");
+  assert.equal(ago(now - 2 * 864e5, now), "2일 전");
+  assert.equal(ago(new Date(2026, 10, 3).getTime(), now), "11/3");
+});
 
 const today = new Date(2026, 11, 31); // Dec 31: month/year boundary
 
