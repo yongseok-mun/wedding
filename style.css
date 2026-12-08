@@ -1,14 +1,17 @@
 /* layout: sticky app bar on top, one phone-width column per tab, fixed bottom tab bar; sheets and modal are <dialog> */
 :root{
-  --bg:#F5F4F8; --card:#FFFFFF; --fg:#24212C; --muted:#6E6A7A; --line:#E4E1EC;
-  --accent:#5A3F86; --accent-soft:#ECE6F5; --gold:#A8843E; --warn:#C2412D; --ok:#2E7D5B; --snack:#2B2733; --on-snack:#F3F0F8;
+  /* Apple-style neutrals: light gray ground, white surfaces, one blue accent */
+  --bg:#F5F5F7; --card:#FFFFFF; --fg:#1D1D1F; --muted:#6E6E73; --line:#E5E5EA;
+  --accent:#0071E3; --accent-soft:#E8F1FC; --gold:#BF4800; --warn:#E30000; --ok:#248A3D; --snack:#1D1D1F; --on-snack:#F5F5F7;
+  --glass:rgba(255,255,255,.72); --shadow:0 2px 12px rgba(0,0,0,.06);
   --display:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,system-ui,sans-serif; --body:var(--display);
   --top:env(safe-area-inset-top,0px); --ab-h:48px; --chip-h:46px; --tab-h:60px; --bot:env(safe-area-inset-bottom,0px);
   --gl:max(16px,env(safe-area-inset-left,0px)); --gr:max(16px,env(safe-area-inset-right,0px));
 }
 @media (prefers-color-scheme:dark){:root{
-  --bg:#17151C; --card:#211E28; --fg:#ECE9F2; --muted:#9F9AAD; --line:#332F3D;
-  --accent:#B9A0E3; --accent-soft:#2E2740; --gold:#D4B26E; --warn:#F08A76; --ok:#6CC9A0; --snack:#ECE9F2; --on-snack:#17151C; color-scheme:dark}}
+  --bg:#000000; --card:#1C1C1E; --fg:#F5F5F7; --muted:#98989D; --line:#38383A;
+  --accent:#2997FF; --accent-soft:#0A2540; --gold:#FF9F0A; --warn:#FF453A; --ok:#30D158; --snack:#F5F5F7; --on-snack:#1D1D1F;
+  --glass:rgba(22,22,23,.72); --shadow:none; color-scheme:dark}}
 *{box-sizing:border-box}
 html{scroll-padding-top:calc(var(--top) + var(--ab-h) + var(--chip-h) + 8px)}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.5;letter-spacing:-.01em;padding-top:var(--top);-webkit-font-smoothing:antialiased}
@@ -244,3 +247,24 @@ ul.list li.sel{box-shadow:inset 3px 0 0 var(--accent)}
 }
 
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Apple-style surfaces: borderless rounded cards, frosted bars, pill buttons */
+body::before{background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
+.appbar,.tabbar{background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
+.appbar{border-bottom-color:transparent;box-shadow:0 .5px 0 var(--line)}
+.tabbar{border-top-color:transparent;box-shadow:0 -.5px 0 var(--line)}
+.card,.stat,ul.list,.cmpwrap,.stfilter{border-color:transparent;box-shadow:var(--shadow)}
+.card,ul.list,.cmpwrap{border-radius:18px}
+.stat{border-radius:16px}
+.chips{background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.gh{background:color-mix(in srgb,var(--bg) 92%,transparent)}
+.chips button{border-color:transparent;background:var(--card);box-shadow:var(--shadow)}
+.chips button[aria-pressed="true"]{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+.eyebrow{color:var(--gold);letter-spacing:.02em}
+.primary,.actions .primary{border-radius:980px}
+.fab{box-shadow:0 6px 20px color-mix(in srgb,var(--accent) 35%,transparent)}
+.owner{background:var(--accent-soft);color:var(--accent)}
+.ghost{border-color:transparent;background:var(--accent-soft);color:var(--accent);border-radius:980px}
+.sheet,.modal,.drawer{box-shadow:0 10px 40px rgba(0,0,0,.18)}
+ul.list input[type=checkbox],.ppl input,.switch input{accent-color:var(--accent)}
+.badge{background:var(--warn);color:#fff}
