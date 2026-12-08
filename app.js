@@ -2,7 +2,7 @@ import { firebaseConfig } from "./firebase-config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, doc, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, increment, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { CATS, BUCKETS, startOfDay, dayDiff, catOf, costOf, group, summary, openCountByCat, budgetByCat, ownerKind, applyFilters, ago } from "./logic.js";
+import { CATS, BUCKETS, startOfDay, dayDiff, catOf, costOf, group, summary, openCountByCat, budgetByCat, ownerKind, applyFilters, ago, budgetTotals, paymentList, paymentBadge } from "./logic.js";
 
 const WEDDING = new Date(2027, 9, 17);
 const VIEWS = ["home", "todo", "budget"];
@@ -45,6 +45,7 @@ function route(){
   else window.scrollTo(0, 0);
 }
 addEventListener("hashchange", route);
+history.scrollRestoration = "manual";
 document.querySelectorAll(".stat").forEach(b => b.onclick = () => {
   const go = b.dataset.go;
   if (go === "budget") { location.hash = "#budget"; return; }
@@ -78,7 +79,48 @@ function row(it, today){
   btn.append(m);
   li.append(cb, btn);
   if (costOf(it)) li.append(el("span", "cost", won(it.cost)));
+  swipe(li, () => toggleDone(it, !it.done));
   return li;
+}
+
+// Touch-only: drag a row right past 80px to toggle done. Vertical scrolling stays native (touch-action: pan-y).
+function swipe(li, onSwipe){
+  let x0 = null, y0 = 0, dx = 0, mode = null;
+  li.addEventListener("pointerdown", e => { if (e.pointerType !== "touch") return; x0 = e.clientX; y0 = e.clientY; dx = 0; mode = null; });
+  li.addEventListener("pointermove", e => {
+    if (x0 == null) return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (!mode) { if (Math.abs(mx) < 10 && Math.abs(my) < 10) return; mode = mx > Math.abs(my) ? "swipe" : "scroll"; if (mode === "swipe") li.setPointerCapture(e.pointerId); }
+    if (mode !== "swipe") return;
+    dx = Math.max(0, Math.min(mx, 160)); li.style.transition = "none"; li.style.transform = `translateX(${dx}px)`; li.classList.toggle("armed", dx > 80);
+  });
+  const end = () => {
+    if (x0 == null) return; x0 = null;
+    if (mode === "swipe") { li.style.transition = ""; li.style.transform = ""; li.classList.remove("armed"); if (dx > 80) { li.dataset.swiped = "1"; onSwipe(); } }
+  };
+  li.addEventListener("pointerup", end); li.addEventListener("pointercancel", end);
+  li.addEventListener("click", e => { if (li.dataset.swiped) { delete li.dataset.swiped; e.preventDefault(); e.stopPropagation(); } }, true);
+}
+const dueText = (due, d) => { const md = due.slice(5).replace("-", "/"); return d < 0 ? `${md} · ${-d}일 지남` : d === 0 ? `${md} · 오늘` : `${md} · D-${d}`; };
+function payLine(p){
+  const li = el("li", p.paid ? "done" : null);
+  const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = p.paid;
+  cb.setAttribute("aria-label", `${p.title} ${p.label} 납부 완료`);
+  cb.onchange = () => togglePaid(p, cb.checked);
+  const btn = el("button", "item"); btn.onclick = () => { const it = items.find(i => i.id === p.itemId); if (it) openSheet(it); };
+  btn.append(el("span", "t", `${p.title} · ${p.label}`));
+  const m = el("span", "meta"); m.append(el("span", "cat", p.cat));
+  if (p.due) m.append(el("span", p.paid ? null : p.days < 0 ? "late" : p.days < 14 ? "soon" : null, p.paid ? p.due.slice(5).replace("-", "/") : dueText(p.due, p.days)));
+  else m.append(el("span", null, "기한 없음"));
+  btn.append(m);
+  li.append(cb, btn, el("span", "cost", won(p.amount)));
+  return li;
+}
+function togglePaid(p, paid){
+  const it = items.find(i => i.id === p.itemId); if (!it) return;
+  const set = v => { const ps = (items.find(i => i.id === p.itemId)?.payments || it.payments).map((x, k) => k === p.idx ? { ...x, paid: v } : x); return store.update(p.itemId, { payments: ps }); };
+  write(() => set(paid));
+  snack(paid ? `${p.label} 납부 완료` : "미납으로 바꿨어요", () => write(() => set(!paid)));
 }
 const listOf = (rows, emptyText) => { const ul = el("ul", "list"); ul.append(...(rows.length ? rows : [el("li", "empty", emptyText)])); return ul; };
 
@@ -135,12 +177,30 @@ function render(){
   const emptyMsg = !items.length ? "아직 할 일이 없어요. + 버튼으로 추가하세요" : filtered ? "조건에 맞는 할 일이 없어요. ☰ 메뉴에서 필터를 바꿔보세요" : "이 분류에는 할 일이 없어요";
   $("groups").replaceChildren(...(blocks.length ? blocks : [listOf([], emptyMsg)]));
 
-  // budget
-  const sums = budgetByCat(items), max = Math.max(1, ...sums.map(x => x.total));
-  $("budget").replaceChildren(...(sums.length ? sums.map(x => {
-    const li = el("li", "brow"), bar = el("div", "bar"), i = el("i"); i.style.width = `${x.total / max * 100}%`; bar.append(i);
-    li.append(el("span", null, x.c), el("span", "n", `${won(x.paid)} / ${won(x.total)}`), bar); return li;
-  }) : [el("li", "empty", "할 일에 금액을 넣으면 여기 모여요")]));
+  // budget: totals, payments, per-category
+  const t = budgetTotals(items);
+  $("mEst").textContent = won(t.estimate); $("mConf").textContent = won(t.confirmed);
+  $("mPaid").textContent = won(t.paid); $("mRemain").textContent = won(t.remain);
+  $("mBar").style.width = t.confirmed ? `${Math.min(100, t.paid / t.confirmed * 100)}%` : "0";
+  const pl = paymentList(items, today), open = pl.filter(p => !p.paid), done = pl.filter(p => p.paid);
+  $("payDue").replaceChildren(...(open.length ? open.map(p => payLine(p)) : [el("li", "empty", "할 일을 열고 '납부 추가'로 계약금·잔금 날짜를 넣어보세요")]));
+  $("payDone").replaceChildren(...done.map(p => payLine(p)));
+  $("paidBox").hidden = !done.length; $("paidCount").textContent = done.length;
+  const sums = budgetByCat(items), max = Math.max(1, ...sums.map(x => x.estimate));
+  $("catBudget").replaceChildren(...(sums.length ? sums.map(x => {
+    const li = el("li", "brow"), bar = el("div", "bar stack"), a = el("i", "conf"), b = el("i", "paid");
+    a.style.width = `${x.confirmed / max * 100}%`; b.style.width = `${x.paid / max * 100}%`; bar.append(a, b);
+    li.append(el("span", null, x.c), el("span", "n", `${won(x.paid)} / ${won(x.confirmed)} / ${won(x.estimate)}`), bar); return li;
+  }) : [el("li", "empty", "할 일에 예상 금액을 넣으면 여기 모여요")]));
+
+  const pb = paymentBadge(items, today), bb = $("budgetBadge");
+  bb.hidden = !pb; bb.textContent = pb;
+  bb.parentElement.setAttribute("aria-label", pb ? `예산, 2주 안 납부 ${pb}건` : "예산");
+  const next = open.find(p => p.due);
+  $("nextPay").hidden = !next;
+  if (next) $("nextPay").replaceChildren(el("span", "hint", "다음 납부"),
+    el("b", null, `${next.title} · ${next.label}`),
+    el("span", next.days < 0 ? "late" : next.days < 14 ? "soon" : null, `${won(next.amount)}만원 · ${dueText(next.due, next.days)}`));
 
   if ($("sheet").open && editing) renderHist();
 }
@@ -188,12 +248,51 @@ function openSheet(it){
   $("fDue").value = it?.due || ""; $("fCost").value = it?.cost || ""; $("fMemo").value = it?.memo || "";
   const opts = OWNER_OPTS().map(([v, l]) => [v, v === "partner" && !partnerId() ? "상대 (로그인 전)" : l, v === "partner" && !partnerId()]);
   segment($("fOwner"), "fOwner", opts, it ? ownerKind(it.owner, me) : "none");
+  $("payRows").replaceChildren(...(Array.isArray(it?.payments) ? it.payments : []).map(payRow));
+  paySum();
   $("fDel").hidden = !it;
   renderHist();
   $("cmts").hidden = !it; $("cList").replaceChildren(); $("cText").value = "";
   if (it) unsubComments = store.watchComments(it.id, renderComments);
   $("sheet").showModal();
 }
+// payment lines inside the sheet
+let payN = 0;
+function payRow(p = {}){
+  const n = ++payN, row = el("div", "payrow");
+  const inp = (type, cls, label, value, extra = {}) => {
+    const i = document.createElement("input"); i.type = type; i.className = cls; i.id = `pay-${cls}-${n}`;
+    i.setAttribute("aria-label", label); Object.assign(i, extra);
+    if (type === "checkbox") i.checked = !!value; else i.value = value ?? "";
+    return i;
+  };
+  const label = inp("text", "pl", "납부 항목", p.label || "", { placeholder: "계약금", maxLength: 20 }); label.setAttribute("list", "payLabels");
+  const amount = inp("number", "pa", "납부 금액 (만원)", p.amount || "", { placeholder: "만원", min: 0, step: 1, inputMode: "numeric" });
+  const due = inp("date", "pd", "납부 기한", p.due || "");
+  const paid = inp("checkbox", "pp", "납부 완료", p.paid);
+  const paidL = el("label", "ppl"); paidL.append(paid, "냄");
+  const rm = el("button", "rm", "×"); rm.type = "button"; rm.setAttribute("aria-label", "이 납부 삭제");
+  rm.onclick = () => { row.remove(); paySum(); };
+  amount.oninput = paid.onchange = paySum;
+  row.append(label, amount, due, paidL, rm);
+  return row;
+}
+const readPays = () => [...$("payRows").children].map(r => ({
+  label: r.querySelector(".pl").value.trim(), amount: Number(r.querySelector(".pa").value) || 0,
+  due: r.querySelector(".pd").value, paid: r.querySelector(".pp").checked,
+})).filter(p => p.label || p.amount || p.due);
+function paySum(){
+  const ps = readPays(), total = ps.reduce((s, p) => s + p.amount, 0), paid = ps.filter(p => p.paid).reduce((s, p) => s + p.amount, 0);
+  const cost = Number($("fCost").value) || 0;
+  $("fPaySum").textContent = ps.length ? `${won(paid)} 냄 / ${won(total)}${cost && total !== cost ? ` · 예상 ${won(cost)}과 ${won(Math.abs(cost - total))} 차이` : ""}` : "";
+}
+$("addPay").onclick = () => {
+  const labels = ["계약금", "중도금", "잔금"], used = readPays().map(p => p.label);
+  const r = payRow({ label: labels.find(l => !used.includes(l)) || "" });
+  $("payRows").append(r); r.querySelector(".pa").focus();
+};
+$("fCost").oninput = paySum;
+
 function renderComments(list){
   $("cList").replaceChildren(...(list.length ? list.map(c => {
     const li = el("li", c.by === me ? "mine" : null);
@@ -208,7 +307,7 @@ $("f").onsubmit = e => {
   e.preventDefault();
   const kind = $("fOwner").querySelector("input:checked")?.value || "none";
   const data = { title: $("fTitle").value.trim(), cat: $("fCat").value, due: $("fDue").value, cost: Number($("fCost").value) || 0,
-    memo: $("fMemo").value.trim(), owner: ownerValue(kind) || "" };
+    memo: $("fMemo").value.trim(), owner: ownerValue(kind) || "", payments: readPays().slice(0, 20) };
   if (!data.title) return;
   const prev = items.find(i => i.id === editing);
   $("sheet").close();
@@ -265,10 +364,10 @@ function setSignedIn(user){
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has("demo")) {
   const t = startOfDay(), iso = n => new Date(t.getTime() + n * 864e5 + 12 * 36e5).toISOString().slice(0, 10), now = Date.now();
   users = { me: { name: "민용" }, gf: { name: "지은" } };
-  const mem = new Map([["a", { title: "스드메 업체 상담·계약", cat: "스드메", due: iso(-3), cost: 350, owner: "both", commentCount: 2, updatedBy: "gf", updatedAt: now - 2 * 36e5 }],
+  const mem = new Map([["a", { title: "스드메 업체 상담·계약", cat: "스드메", due: iso(-3), cost: 350, owner: "both", commentCount: 2, payments: [{ label: "계약금", amount: 50, due: iso(5) }], updatedBy: "gf", updatedAt: now - 2 * 36e5 }],
     ["b", { title: "본식 스냅 계약", cat: "본식", due: iso(2), owner: "gf" }],
     ["c", { title: "웨딩링 매장 투어", cat: "웨딩링", due: iso(20), cost: 400, memo: "x", owner: "me" }], ["d", { title: "신혼여행지 정하기", cat: "신혼여행", due: iso(80) }],
-    ["e", { title: "더세인트웨딩 예약", cat: "예식장", due: iso(-1), done: true, updatedBy: "gf", updatedAt: now - 864e5 }], ["f", { title: "혼수 리스트 작성", cat: "혼수·신혼집" }]]);
+    ["e", { title: "더세인트웨딩 예약", cat: "예식장", due: iso(-1), done: true, cost: 2500, updatedBy: "gf", updatedAt: now - 864e5, payments: [{ label: "계약금", amount: 100, due: iso(-1), paid: true }, { label: "잔금", amount: 2400, due: iso(300) }] }], ["f", { title: "혼수 리스트 작성", cat: "혼수·신혼집" }]]);
   const cm = { a: [{ by: "gf", text: "아이웨딩이랑 다이렉트 견적 둘 다 받아보자", at: now - 3 * 36e5 }, { by: "me", text: "토요일 상담 예약했어", at: now - 2 * 36e5 }] };
   let watch = null;
   const stamp = d => ({ ...d, updatedBy: me, updatedAt: Date.now() });

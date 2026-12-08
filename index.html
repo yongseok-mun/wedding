@@ -41,6 +41,7 @@
         <button class="stat" id="tWeek" data-go="week"><b>–</b><span>7일 안</span></button>
         <button class="stat" id="tCost" data-go="budget"><b>–</b><span>예산 (만원)</span></button>
       </div>
+      <a class="card nextpay" id="nextPay" href="#budget" hidden></a>
       <h2>다가오는 일</h2>
       <ul class="list" id="upcoming"><li class="empty">불러오는 중…</li></ul>
     </div>
@@ -52,8 +53,21 @@
   </section>
 
   <section class="view" id="view-budget" hidden>
-    <h2>항목별 예산 <span class="hint">완료 / 전체 (만원)</span></h2>
-    <ul class="list" id="budget"></ul>
+    <div class="card money">
+      <div class="mgrid">
+        <div><span>예상</span><b id="mEst">–</b></div>
+        <div><span>확정</span><b id="mConf">–</b></div>
+        <div><span>납부</span><b id="mPaid">–</b></div>
+        <div><span>남은 돈</span><b id="mRemain">–</b></div>
+      </div>
+      <div class="bar"><i id="mBar" style="width:0"></i></div>
+      <p class="hint">단위 만원 · 확정은 완료한 할 일의 예상 금액 · 남은 돈은 확정에서 납부를 뺀 금액</p>
+    </div>
+    <h2>다가올 납부</h2>
+    <ul class="list" id="payDue"></ul>
+    <h2>분류별 <span class="hint">납부 / 확정 / 예상</span></h2>
+    <ul class="list" id="catBudget"></ul>
+    <details class="grp" id="paidBox"><summary class="gh">납부 완료 <span class="n" id="paidCount"></span></summary><ul class="list" id="payDone"></ul></details>
   </section>
 </main>
 
@@ -62,7 +76,7 @@
 <nav class="tabbar" id="tabbar" aria-label="메뉴" hidden>
   <a href="#home"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>홈</a>
   <a href="#todo"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>할 일<span class="badge" id="todoBadge" hidden></span></a>
-  <a href="#budget"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/></svg>예산</a>
+  <a href="#budget"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/></svg>예산<span class="badge" id="budgetBadge" hidden></span></a>
 </nav>
 
 <div class="snack" id="snack" hidden><span id="snackMsg"></span><button id="snackUndo">되돌리기</button></div>
@@ -77,7 +91,13 @@
       <label>기한<input type="date" id="fDue"></label>
     </div>
     <fieldset class="seg" id="fOwner"><legend>담당</legend></fieldset>
-    <label>금액 (만원)<input type="number" id="fCost" min="0" step="1" inputmode="numeric" placeholder="0"></label>
+    <label>예상 금액 (만원)<input type="number" id="fCost" min="0" step="1" inputmode="numeric" placeholder="0"></label>
+    <fieldset class="pays" id="fPays">
+      <legend>납부 일정 <span class="hint" id="fPaySum"></span></legend>
+      <div id="payRows"></div>
+      <button type="button" class="ghost" id="addPay">+ 납부 추가</button>
+    </fieldset>
+    <datalist id="payLabels"><option value="계약금"></option><option value="중도금"></option><option value="잔금"></option></datalist>
     <label>메모<textarea id="fMemo" rows="3" maxlength="1000" placeholder="업체 연락처, 견적 비교 등"></textarea></label>
     <p class="hist" id="fHist" hidden></p>
     <div class="actions">

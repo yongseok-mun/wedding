@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bucket, group, summary, openCountByCat, budgetByCat, ownerKind, applyFilters, ago } from "./logic.js";
+import { bucket, group, summary, openCountByCat, budgetByCat, ownerKind, applyFilters, ago, budgetTotals, paymentList, paymentBadge } from "./logic.js";
 
 test("owner kinds and filters", () => {
   assert.equal(ownerKind("u1", "u1"), "me");
@@ -57,5 +57,22 @@ test("summary and budget", () => {
   assert.deepEqual([s.total, s.done, s.late, s.week, s.todoBadge, s.cost], [3, 1, 1, 1, 2, 350]);
   assert.deepEqual(s.upcoming.map(i => i.title), ["x", "z"]);
   assert.equal(openCountByCat(items)["기타"], 1);
-  assert.deepEqual(budgetByCat(items), [{ c: "스드메", total: 350, paid: 50 }]);
+});
+
+test("budget totals and payments", () => {
+  const items = [
+    { id: "a", title: "스드메", cat: "스드메", cost: 300, done: true, payments: [
+      { label: "계약금", amount: 50, due: "2026-12-20", paid: true },
+      { label: "잔금", amount: 250, due: "2027-01-10" }] },
+    { id: "b", title: "반지", cat: "웨딩링", cost: "400" },
+    { id: "c", title: "스냅", cat: "본식", cost: 100, done: true, payments: [{ amount: "30", due: "2026-12-29" }, { amount: 10 }] },
+  ];
+  assert.deepEqual(budgetTotals(items), { estimate: 800, confirmed: 400, paid: 50, remain: 350 });
+  assert.deepEqual(budgetByCat(items).map(x => [x.c, x.estimate, x.confirmed, x.paid]),
+    [["스드메", 300, 300, 50], ["웨딩링", 400, 0, 0], ["본식", 100, 100, 0]]);
+  const list = paymentList(items, today);
+  assert.deepEqual(list.map(p => [p.itemId, p.label, p.days, p.paid]),
+    [["c", "납부", -2, false], ["a", "잔금", 10, false], ["c", "납부", null, false], ["a", "계약금", -11, true]]);
+  assert.equal(paymentBadge(items, today), 2);
+  assert.deepEqual(budgetTotals([]), { estimate: 0, confirmed: 0, paid: 0, remain: 0 });
 });

@@ -59,7 +59,32 @@ export function ago(ms, now = Date.now()){
   const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
+// Money model (만원): cost = 예상 금액. A done item counts as 확정(contracted).
+// payments = [{label, amount, due, paid}] split of what must actually be paid (계약금/중도금/잔금).
+const pays = i => Array.isArray(i.payments) ? i.payments : [];
+const sum = (xs, f) => xs.reduce((s, x) => s + (Number(f(x)) || 0), 0);
+const paidOf = i => sum(pays(i).filter(p => p.paid), p => p.amount);
+
+export function budgetTotals(items){
+  const confirmed = sum(items.filter(i => i.done), costOf), paid = sum(items, paidOf);
+  return { estimate: sum(items, costOf), confirmed, paid, remain: Math.max(0, confirmed - paid) };
+}
+
 export const budgetByCat = items => CATS.map(c => {
-  const xs = items.filter(i => catOf(i) === c);
-  return { c, total: xs.reduce((s, i) => s + costOf(i), 0), paid: xs.filter(i => i.done).reduce((s, i) => s + costOf(i), 0) };
-}).filter(s => s.total);
+  const xs = items.filter(i => catOf(i) === c), t = budgetTotals(xs);
+  return { c, estimate: t.estimate, confirmed: t.confirmed, paid: t.paid };
+}).filter(s => s.estimate || s.paid);
+
+// Every payment line, unpaid first by due date (undated last), then paid ones.
+export function paymentList(items, today){
+  const out = [];
+  for (const i of items) pays(i).forEach((p, idx) => out.push({
+    itemId: i.id, idx, title: i.title, cat: catOf(i), label: p.label || "납부", amount: Number(p.amount) || 0,
+    due: p.due || "", paid: !!p.paid, days: p.due ? dayDiff(p.due, today) : null,
+  }));
+  const key = p => (p.paid ? "1" : "0") + (p.due || "9999");
+  return out.sort((a, b) => key(a).localeCompare(key(b)) || a.title.localeCompare(b.title));
+}
+
+// Unpaid payments that are overdue or due within 14 days.
+export const paymentBadge = (items, today) => paymentList(items, today).filter(p => !p.paid && p.days != null && p.days < 14).length;
