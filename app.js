@@ -1,9 +1,9 @@
-import { firebaseConfig } from "./firebase-config.js?v=202612082150";
+import { firebaseConfig } from "./firebase-config.js?v=202612082154";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, doc, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, increment, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { CATS, BUCKETS, startOfDay, dayDiff, catOf, costOf, group, summary, openCountByCat, budgetByCat, ownerKind, applyFilters, ago, budgetTotals, paymentList, paymentBadge, fitSize, PHOTO_MAX,
-  STATUSES, INCLUDE_PRESETS, statusOf, filterVendors, vendorCounts, compareIncludes } from "./logic.js?v=202612082150";
+  STATUSES, INCLUDE_PRESETS, statusOf, filterVendors, vendorCounts, compareIncludes } from "./logic.js?v=202612082154";
 
 const WEDDING = new Date(2027, 9, 17);
 const VIEWS = ["home", "todo", "budget", "vendors"];
@@ -263,7 +263,7 @@ function openSheet(it){
   if (it) unsubComments = store.watchComments(it.id, renderComments);
   $("pBox").hidden = !it; $("pList").replaceChildren(); $("pHint").textContent = "";
   if (it) unsubPhotos = store.watchPhotos(it.id, renderPhotos);
-  $("sheet").showModal();
+  $("sheet").showModal(); $("sheet").scrollTop = 0;
 }
 // payment lines inside the sheet
 let payN = 0;
@@ -517,7 +517,7 @@ function openVendor(v){
     renderVendors(); $("vName").focus();
   } else {
     if ($("vsheet").open) $("vsheet").close();
-    $("vsheet").append($("vf")); $("vsheet").showModal();
+    $("vsheet").append($("vf")); $("vsheet").showModal(); $("vsheet").scrollTop = 0;
   }
 }
 function closeVendor(){

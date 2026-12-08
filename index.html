@@ -8,7 +8,7 @@
 <title>우리 결혼준비</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💍</text></svg>">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=202612082150">
+<link rel="stylesheet" href="style.css?v=202612082154">
 </head>
 <body>
 <header class="appbar" id="appbar">
@@ -90,7 +90,7 @@
 
 <div id="vformHome" hidden>
   <form id="vf">
-    <div class="vhead"><h3 id="vTitle">업체</h3><button type="button" class="icon" id="vX" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="vhead"><h3 id="vTitle" tabindex="-1" autofocus>업체</h3><button type="button" class="icon" id="vX" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     <label>업체 이름<input type="text" id="vName" required maxlength="60" placeholder="예: ○○스튜디오"></label>
     <div class="row2">
       <label>분류<select id="vCat"></select></label>
@@ -130,7 +130,7 @@
 <dialog class="sheet" id="sheet" aria-labelledby="sheetTitle">
   <div class="handle" id="handle" aria-hidden="true"><i></i></div>
   <form id="f">
-    <h3 id="sheetTitle">할 일</h3>
+    <h3 id="sheetTitle" tabindex="-1" autofocus>할 일</h3>
     <label>할 일<input type="text" id="fTitle" required maxlength="100" placeholder="예: 드레스 투어 예약"></label>
     <div class="row2">
       <label>분류<select id="fCat"></select></label>
@@ -188,6 +188,6 @@
   </div>
 </dialog>
 
-<script type="module" src="app.js?v=202612082150"></script>
+<script type="module" src="app.js?v=202612082154"></script>
 </body>
 </html>

@@ -287,3 +287,5 @@ ul.list input[type=checkbox],.ppl input,.switch input{accent-color:var(--accent)
 .pview .actions{display:flex;justify-content:space-between;gap:8px;margin-top:8px}
 .pbox{display:flex;flex-direction:column;gap:6px;margin-top:-4px}
 #f .addphoto{flex-direction:row;align-items:center;gap:6px;display:flex}
+/* sheets focus their heading on open so the phone keyboard does not pop up */
+#sheetTitle:focus,#vTitle:focus{outline:none}
