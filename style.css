@@ -268,3 +268,8 @@ body::before{background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur
 .sheet,.modal,.drawer{box-shadow:0 10px 40px rgba(0,0,0,.18)}
 ul.list input[type=checkbox],.ppl input,.switch input{accent-color:var(--accent)}
 .badge{background:var(--warn);color:#fff}
+.linkcard{display:flex;align-items:center;justify-content:space-between;gap:12px;text-decoration:none;color:var(--fg)}
+.linkcard span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.linkcard small{font-size:13px;color:var(--muted)}
+.linkcard svg{width:22px;height:22px;flex:none;fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.linkcard:active{background:var(--accent-soft)}

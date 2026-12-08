@@ -171,6 +171,7 @@ function render(){
   }));
 
   // grouped list with sticky headers
+  $("houseLink").hidden = filter !== "혼수·신혼집";
   const g = group(applyFilters(items, { cat: filter, ...prefs }, me), today);
   const blocks = BUCKETS.filter(([k]) => g[k].length).map(([k, label]) => {
     const wrap = el(k === "done" ? "details" : "section", "grp"); wrap.id = "g-" + k;
