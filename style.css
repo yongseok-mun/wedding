@@ -2,7 +2,7 @@
 :root{
   --bg:#F5F4F8; --card:#FFFFFF; --fg:#24212C; --muted:#6E6A7A; --line:#E4E1EC;
   --accent:#5A3F86; --accent-soft:#ECE6F5; --gold:#A8843E; --warn:#C2412D; --ok:#2E7D5B; --snack:#2B2733; --on-snack:#F3F0F8;
-  --display:"Gowun Batang",ui-serif,serif; --body:"Noto Sans KR",system-ui,-apple-system,sans-serif;
+  --display:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,system-ui,sans-serif; --body:var(--display);
   --top:env(safe-area-inset-top,0px); --ab-h:48px; --chip-h:46px; --tab-h:60px; --bot:env(safe-area-inset-bottom,0px);
   --gl:max(16px,env(safe-area-inset-left,0px)); --gr:max(16px,env(safe-area-inset-right,0px));
 }
@@ -11,7 +11,9 @@
   --accent:#B9A0E3; --accent-soft:#2E2740; --gold:#D4B26E; --warn:#F08A76; --ok:#6CC9A0; --snack:#ECE9F2; --on-snack:#17151C; color-scheme:dark}}
 *{box-sizing:border-box}
 html{scroll-padding-top:calc(var(--top) + var(--ab-h) + var(--chip-h) + 8px)}
-body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.5;padding-top:var(--top)}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.5;letter-spacing:-.01em;padding-top:var(--top);-webkit-font-smoothing:antialiased}
+.dday{letter-spacing:-.05em}
+h2,h3,h4,.appbar b,.progress b,.stat b,.mgrid b{letter-spacing:-.03em;font-weight:800}
 body::before{content:"";position:fixed;inset:0 0 auto;height:var(--top);background:var(--card);z-index:30}
 [hidden]{display:none!important}
 button{font:inherit;color:inherit}
@@ -31,7 +33,7 @@ main{max-width:560px;margin:0 auto;padding-left:var(--gl);padding-right:var(--gr
 /* home */
 .hero{display:flex;flex-direction:column;gap:4px;padding-block:8px}
 .eyebrow{font-size:12px;letter-spacing:.08em;color:var(--gold);font-weight:700}
-.dday{font-family:var(--display);font-size:48px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.dday{font-family:var(--display);font-size:52px;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums}
 .venue{color:var(--muted);font-size:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
 .progress{display:flex;flex-direction:column;gap:8px}
