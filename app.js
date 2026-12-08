@@ -1,9 +1,9 @@
-import { firebaseConfig } from "./firebase-config.js?v=202612082139";
+import { firebaseConfig } from "./firebase-config.js?v=202612082145";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, collection, doc, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, increment, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { CATS, BUCKETS, startOfDay, dayDiff, catOf, costOf, group, summary, openCountByCat, budgetByCat, ownerKind, applyFilters, ago, budgetTotals, paymentList, paymentBadge,
-  STATUSES, INCLUDE_PRESETS, statusOf, filterVendors, vendorCounts, compareIncludes } from "./logic.js?v=202612082139";
+  STATUSES, INCLUDE_PRESETS, statusOf, filterVendors, vendorCounts, compareIncludes } from "./logic.js?v=202612082145";
 
 const WEDDING = new Date(2027, 9, 17);
 const VIEWS = ["home", "todo", "budget", "vendors"];
@@ -327,16 +327,28 @@ $("cf").onsubmit = e => {
   write(() => store.addComment(editing, text));
 };
 
-// drag the handle down to close
+// Close a sheet by pulling it down.
+// Touch: pull anywhere on the sheet while it is scrolled to the top (touch events, so the pull can
+// cancel native scrolling only when it starts at the top). Mouse: drag the handle.
 for (const [h, sh] of [[$("handle"), $("sheet")], [$("vhandle"), $("vsheet")]]) {
+  const move = dy => { sh.style.transition = "none"; sh.style.transform = `translateY(${dy}px)`; };
+  const release = dy => { sh.style.transition = "transform .2s"; sh.style.transform = ""; if (dy > 100) sh.close(); };
+
+  let ty0 = null, tdy = 0, pulling = false;
+  sh.addEventListener("touchstart", e => { ty0 = e.touches.length === 1 && sh.scrollTop <= 0 ? e.touches[0].clientY : null; tdy = 0; pulling = false; }, { passive: true });
+  sh.addEventListener("touchmove", e => {
+    if (ty0 == null) return;
+    const d = e.touches[0].clientY - ty0;
+    if (!pulling) { if (d < -4) { ty0 = null; return; } if (d < 8) return; pulling = true; document.activeElement?.blur?.(); }
+    tdy = Math.max(0, d); move(tdy); e.preventDefault();
+  }, { passive: false });
+  const tend = () => { if (pulling) release(tdy); ty0 = null; pulling = false; };
+  sh.addEventListener("touchend", tend); sh.addEventListener("touchcancel", tend);
+
   let y0 = null, dy = 0;
-  h.onpointerdown = e => { y0 = e.clientY; dy = 0; h.setPointerCapture(e.pointerId); sh.style.transition = "none"; };
-  h.onpointermove = e => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); sh.style.transform = `translateY(${dy}px)`; };
-  h.onpointerup = h.onpointercancel = () => {
-    if (y0 == null) return; y0 = null; sh.style.transition = "transform .2s";
-    if (dy > 90) sh.close();
-    sh.style.transform = "";
-  };
+  h.onpointerdown = e => { if (e.pointerType === "touch") return; y0 = e.clientY; dy = 0; h.setPointerCapture(e.pointerId); };
+  h.onpointermove = e => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); move(dy); };
+  h.onpointerup = h.onpointercancel = () => { if (y0 == null) return; y0 = null; release(dy); };
 }
 
 // ---------- overlay drawer ----------
