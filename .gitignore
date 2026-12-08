@@ -1,0 +1,4 @@
+firestore.rules
+firebase.json
+.firebaserc
+*.log
